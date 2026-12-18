@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lovely's Budget & Debt Tracker</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js via CDN for separate Income & Expense graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#fff1f2',
+              100: '#ffe4e6',
+              200: '#fecdd3',
+              300: '#fda4af',
+              400: '#fb7185',
+              500: '#f43f5e',
+              600: '#dc2626',
+              700: '#b91c1c',
+              800: '#991b1b',
+              900: '#7f1d1d',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #fff5f6;
+      color: #1f2937;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #fff1f2; }
+    ::-webkit-scrollbar-thumb { background: #fda4af; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #dc2626; }
+    .tab-active {
+      background: linear-gradient(135deg, #b91c1c, #dc2626);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(185, 28, 28, 0.25);
+    }
+    .calendar-cell {
+      min-height: 98px;
+    }
+    @media (max-width: 640px) {
+      .calendar-cell { min-height: 70px; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- Toast Notification Container (replaces alert) -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main App Shell -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+
+    <!-- Header & Month Controller -->
+    <header class="bg-white rounded-2xl shadow-sm border border-rose-100 p-4 sm:p-5 mb-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-700 to-rose-500 flex items-center justify-center text-white shadow-md shrink-0">
+          <!-- Heart + Wallet Icon -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-brand-800 leading-tight">
+            Lovely's Budget & Debt Tracker
+          </h1>
+          <p class="text-xs sm:text-sm text-rose-500 font-medium">
+            Elegant Monthly Budgeting, Separate Reports & Debt Due-Date Calendar
+          </p>
+        </div>
+      </div>
+
+      <!-- Month Selector + Sync Button + Backup Menu -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <!-- Month Switcher -->
+        <div class="inline-flex items-center bg-brand-50 border border-rose-200 rounded-xl p-1">
+          <button onclick="changeMonth(-1)" title="Previous Month" class="p-2 rounded-lg text-brand-700 hover:bg-white hover:shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/></svg>
+          </button>
+          <span id="currentMonthLabel" class="px-3 sm:px-4 text-sm font-bold text-brand-800 min-w-[140px] text-center">December 2026</span>
+          <button onclick="changeMonth(1)" title="Next Month" class="p-2 rounded-lg text-brand-700 hover:bg-white hover:shadow-sm transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg>
+          </button>
+        </div>
+
+        <!-- Sync / Carry Forward Button -->
+        <button onclick="openSyncModal()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+          <span>Sync Previous Month</span>
+        </button>
+
+        <!-- Data Backup Button -->
+        <button onclick="openBackupModal()" class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-rose-200 text-brand-700 text-xs sm:text-sm font-semibold hover:bg-brand-50 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+          <span>Backup</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-white rounded-2xl shadow-sm border border-rose-100 p-1.5 mb-6 flex overflow-x-auto gap-1.5">
+      <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn tab-active flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+        Dashboard & Reports
+      </button>
+      <button onclick="switchTab('transactions')" id="tab-transactions" class="tab-btn text-gray-600 hover:bg-brand-50 hover:text-brand-700 flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"/></svg>
+        Income & Expenses
+      </button>
+      <button onclick="switchTab('debts')" id="tab-debts" class="tab-btn text-gray-600 hover:bg-brand-50 hover:text-brand-700 flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z"/></svg>
+        Debt Tracker & Due Dates
+      </button>
+      <button onclick="switchTab('calendar')" id="tab-calendar" class="tab-btn text-gray-600 hover:bg-brand-50 hover:text-brand-700 flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/></svg>
+        Calendar Due Dates
+      </button>
+      <button onclick="switchTab('categories')" id="tab-categories" class="tab-btn text-gray-600 hover:bg-brand-50 hover:text-brand-700 flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition flex items-center justify-center gap-2 whitespace-nowrap">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z"/></svg>
+        Category Manager
+      </button>
+    </nav>
+
+    <!-- ============================= -->
+    <!-- TAB 1: DASHBOARD & REPORTS    -->
+    <!-- ============================= -->
+    <section id="view-dashboard" class="tab-view space-y-6">
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Total Income</span>
+            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25"/></svg>
+            </span>
+          </div>
+          <p id="kpiIncome" class="text-2xl font-extrabold text-emerald-700">₱0.00</p>
+          <p id="kpiIncomeCount" class="text-xs text-gray-400 mt-1">0 entries this month</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Total Expenses</span>
+            <span class="w-8 h-8 rounded-lg bg-rose-50 text-brand-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25"/></svg>
+            </span>
+          </div>
+          <p id="kpiExpense" class="text-2xl font-extrabold text-brand-700">₱0.00</p>
+          <p id="kpiExpenseCount" class="text-xs text-gray-400 mt-1">0 entries this month</p>
+        </div>
+
+        <div class="bg-gradient-to-br from-brand-700 to-brand-600 rounded-2xl p-5 text-white shadow-md">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-rose-100">Net Balance</span>
+            <span class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          </div>
+          <p id="kpiNetBalance" class="text-2xl font-extrabold">₱0.00</p>
+          <p id="kpiSavingsRate" class="text-xs text-rose-100 mt-1">Income minus expenses</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Remaining Debt</span>
+            <span class="w-8 h-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z"/></svg>
+            </span>
+          </div>
+          <p id="kpiTotalDebt" class="text-2xl font-extrabold text-gray-900">₱0.00</p>
+          <p id="kpiDebtProgress" class="text-xs text-rose-600 font-medium mt-1">0% overall paid</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-gray-500">Upcoming Due</span>
+            <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </span>
+          </div>
+          <p id="kpiDueSoon" class="text-2xl font-extrabold text-brand-700">0</p>
+          <p id="kpiOverdueText" class="text-xs text-gray-500 mt-1">0 overdue • 0 due soon</p>
+        </div>
+      </div>
+
+      <!-- Separate Income & Expense Graphs -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Monthly Income Breakdown Graph -->
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-gray-800">Monthly Income Breakdown</h2>
+              <p class="text-xs text-gray-500">Separate income report by category</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">Income</span>
+          </div>
+          <div class="h-64 relative">
+            <canvas id="incomeChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Monthly Expense Breakdown Graph -->
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-gray-800">Monthly Expense Breakdown</h2>
+              <p class="text-xs text-gray-500">Separate expense report by category</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-rose-50 text-brand-700 text-xs font-semibold">Expenses</span>
+          </div>
+          <div class="h-64 relative">
+            <canvas id="expenseChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparison Chart + Upcoming Debt Reminders Panel -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-gray-800">Income vs. Expenses Comparison</h2>
+              <p class="text-xs text-gray-500">Quick visual summary for the selected month</p>
+            </div>
+            <button onclick="switchTab('transactions')" class="text-xs font-semibold text-brand-700 hover:underline">Manage Transactions →</button>
+          </div>
+          <div class="h-60 relative">
+            <canvas id="comparisonChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-gray-800">Due-Date Reminders</h2>
+            <button onclick="switchTab('calendar')" class="text-xs font-semibold text-brand-700 hover:underline">Open Calendar</button>
+          </div>
+          <div id="dashboardReminders" class="space-y-2.5 flex-1 overflow-y-auto max-h-60 pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= -->
+    <!-- TAB 2: INCOME & EXPENSES      -->
+    <!-- ============================= -->
+    <section id="view-transactions" class="tab-view hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-brand-800">Income & Expenses Ledger</h2>
+            <p class="text-xs text-gray-500">Showing transactions for <span id="txMonthBadge" class="font-semibold text-brand-700">December 2026</span></p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportCSV('month')" class="px-3 py-2 rounded-xl bg-brand-50 text-brand-700 border border-rose-200 text-xs font-semibold hover:bg-brand-100 transition">Export Month CSV</button>
+            <button onclick="exportCSV('all')" class="px-3 py-2 rounded-xl bg-white text-gray-700 border border-gray-200 text-xs font-semibold hover:bg-gray-50 transition">Export All CSV</button>
+            <button onclick="openTransactionModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 transition">+ Add Entry</button>
+          </div>
+        </div>
+
+        <!-- Filters Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4 bg-brand-50/60 p-3 rounded-xl border border-rose-100">
+          <input type="text" id="txSearch" oninput="renderTransactions()" placeholder="Search title or notes..." class="w-full px-3 py-2 rounded-lg border border-rose-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <select id="txFilterType" onchange="populateTxFilterCategories(); renderTransactions();" class="w-full px-3 py-2 rounded-lg border border-rose-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <option value="all">All Types</option>
+            <option value="income">Income Only</option>
+            <option value="expense">Expenses Only</option>
+          </select>
+          <select id="txFilterCategory" onchange="renderTransactions()" class="w-full px-3 py-2 rounded-lg border border-rose-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <option value="all">All Categories</option>
+          </select>
+          <select id="txSort" onchange="renderTransactions()" class="w-full px-3 py-2 rounded-lg border border-rose-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <option value="date-desc">Date (Newest first)</option>
+            <option value="date-asc">Date (Oldest first)</option>
+            <option value="amount-desc">Amount (High to Low)</option>
+            <option value="amount-asc">Amount (Low to High)</option>
+          </select>
+        </div>
+
+        <!-- Transactions Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-rose-100 text-xs uppercase tracking-wider text-gray-500">
+                <th class="py-3 px-3">Date</th>
+                <th class="py-3 px-3">Title & Notes</th>
+                <th class="py-3 px-3">Category</th>
+                <th class="py-3 px-3">Type</th>
+                <th class="py-3 px-3 text-right">Amount</th>
+                <th class="py-3 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="transactionsTableBody" class="divide-y divide-rose-50 text-sm"></tbody>
+          </table>
+        </div>
+        <div id="txEmptyState" class="hidden py-10 text-center text-gray-400 text-sm">
+          No transactions found for this month. Click <strong>+ Add Entry</strong> to record your first income or expense.
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= -->
+    <!-- TAB 3: DEBT TRACKER           -->
+    <!-- ============================= -->
+    <section id="view-debts" class="tab-view hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-brand-800">Debt Tracker & Due-Date Reminders</h2>
+            <p class="text-xs text-gray-500">Track balances, payment progress, and automatic due-date alerts</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="debtSort" onchange="renderDebts()" class="px-3 py-2 rounded-xl border border-rose-200 bg-white text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="due-asc">Sort: Due Date (Soonest)</option>
+              <option value="balance-desc">Sort: Remaining Balance (High-Low)</option>
+              <option value="balance-asc">Sort: Remaining Balance (Low-High)</option>
+              <option value="name-asc">Sort: Name (A-Z)</option>
+              <option value="progress-desc">Sort: Progress Paid (High-Low)</option>
+            </select>
+            <button onclick="openDebtModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-xs sm:text-sm font-semibold shadow-sm hover:opacity-95 transition">+ Add Debt</button>
+          </div>
+        </div>
+
+        <!-- Overall Debt Progress Banner -->
+        <div class="bg-gradient-to-r from-brand-50 to-rose-50 rounded-2xl p-4 border border-rose-200 mb-5">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-brand-800">Overall Debt Payoff Progress</span>
+            <span id="overallDebtSummaryText" class="text-xs sm:text-sm font-bold text-brand-700">₱0.00 paid of ₱0.00 (0%)</span>
+          </div>
+          <div class="w-full h-3 bg-white rounded-full overflow-hidden border border-rose-200">
+            <div id="overallDebtBar" class="h-full bg-gradient-to-r from-brand-700 to-rose-400 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Debt Cards Grid -->
+        <div id="debtsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        <div id="debtEmptyState" class="hidden py-10 text-center text-gray-400 text-sm">
+          You have no debts tracked yet. Click <strong>+ Add Debt</strong> to start tracking your payoff journey.
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= -->
+    <!-- TAB 4: CALENDAR DUE DATES     -->
+    <!-- ============================= -->
+    <section id="view-calendar" class="tab-view hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-brand-800">Debt Due-Date Calendar</h2>
+            <p class="text-xs text-gray-500">Click any due-date pill or day to view details and record a payment</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 text-red-800"><span class="w-2 h-2 rounded-full bg-red-600"></span>Overdue / Due Today</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800"><span class="w-2 h-2 rounded-full bg-rose-500"></span>Upcoming</span>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Paid Off</span>
+          </div>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="grid grid-cols-7 gap-1 sm:gap-2 text-center text-xs font-bold text-brand-800 uppercase tracking-wider mb-2">
+          <div class="py-2 bg-brand-50 rounded-lg">Sun</div>
+          <div class="py-2 bg-brand-50 rounded-lg">Mon</div>
+          <div class="py-2 bg-brand-50 rounded-lg">Tue</div>
+          <div class="py-2 bg-brand-50 rounded-lg">Wed</div>
+          <div class="py-2 bg-brand-50 rounded-lg">Thu</div>
+          <div class="py-2 bg-brand-50 rounded-lg">Fri</div>
+          <div class="py-2 bg-brand-50 rounded-lg">Sat</div>
+        </div>
+
+        <!-- Calendar Grid -->
+        <div id="calendarGrid" class="grid grid-cols-7 gap-1 sm:gap-2"></div>
+      </div>
+    </section>
+
+    <!-- ============================= -->
+    <!-- TAB 5: CATEGORY MANAGER       -->
+    <!-- ============================= -->
+    <section id="view-categories" class="tab-view hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Income Categories -->
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <h3 class="text-base font-bold text-emerald-700 mb-1">Income Categories</h3>
+          <p class="text-xs text-gray-500 mb-3">Personalized sources of income</p>
+          <form onsubmit="addCategory(event, 'income')" class="flex gap-2 mb-4">
+            <input type="text" id="newCat-income" required placeholder="New income category..." class="flex-1 px-3 py-2 rounded-lg border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition">Add</button>
+          </form>
+          <ul id="catList-income" class="space-y-2"></ul>
+        </div>
+
+        <!-- Expense Categories -->
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <h3 class="text-base font-bold text-brand-700 mb-1">Expense Categories</h3>
+          <p class="text-xs text-gray-500 mb-3">Personalized spending categories</p>
+          <form onsubmit="addCategory(event, 'expense')" class="flex gap-2 mb-4">
+            <input type="text" id="newCat-expense" required placeholder="New expense category..." class="flex-1 px-3 py-2 rounded-lg border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition">Add</button>
+          </form>
+          <ul id="catList-expense" class="space-y-2"></ul>
+        </div>
+
+        <!-- Debt Categories -->
+        <div class="bg-white rounded-2xl p-5 border border-rose-100 shadow-sm">
+          <h3 class="text-base font-bold text-rose-700 mb-1">Debt Categories</h3>
+          <p class="text-xs text-gray-500 mb-3">Personalized loan & lender types</p>
+          <form onsubmit="addCategory(event, 'debt')" class="flex gap-2 mb-4">
+            <input type="text" id="newCat-debt" required placeholder="New debt category..." class="flex-1 px-3 py-2 rounded-lg border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            <button type="submit" class="px-3.5 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition">Add</button>
+          </form>
+          <ul id="catList-debt" class="space-y-2"></ul>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-rose-400 py-6">
+      Lovely's Budget & Debt Tracker • Saved automatically in your browser's local storage • Currency: Philippine Peso (₱)
+    </footer>
+  </div>
+
+  <!-- ============================= -->
+  <!-- MODAL: ADD / EDIT TRANSACTION -->
+  <!-- ============================= -->
+  <div id="transactionModal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="txModalTitle" class="text-lg font-bold text-brand-800">Add Transaction</h3>
+        <button onclick="closeModal('transactionModal')" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+      <form id="transactionForm" onsubmit="saveTransaction(event)" class="space-y-3.5">
+        <input type="hidden" id="txId" />
+        <div class="grid grid-cols-2 gap-2">
+          <label class="cursor-pointer">
+            <input type="radio" name="txType" value="income" onchange="populateTxModalCategories()" class="peer sr-only" />
+            <div class="text-center py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 peer-checked:bg-emerald-50 peer-checked:border-emerald-500 peer-checked:text-emerald-700 transition">Income</div>
+          </label>
+          <label class="cursor-pointer">
+            <input type="radio" name="txType" value="expense" checked onchange="populateTxModalCategories()" class="peer sr-only" />
+            <div class="text-center py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 peer-checked:bg-rose-50 peer-checked:border-brand-600 peer-checked:text-brand-700 transition">Expense</div>
+          </label>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Title / Description</label>
+          <input type="text" id="txTitle" required placeholder="e.g., Monthly Salary, Grocery Run" class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Amount (₱)</label>
+            <input type="number" step="0.01" min="0.01" id="txAmount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Date</label>
+            <input type="date" id="txDate" required class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Category</label>
+          <select id="txCategory" required class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Notes (optional)</label>
+          <textarea id="txNotes" rows="2" placeholder="Additional details..." class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('transactionModal')" class="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-sm font-semibold shadow-sm hover:opacity-95">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================= -->
+  <!-- MODAL: ADD / EDIT DEBT        -->
+  <!-- ============================= -->
+  <div id="debtModal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="debtModalTitle" class="text-lg font-bold text-brand-800">Add Debt</h3>
+        <button onclick="closeModal('debtModal')" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+      <form id="debtForm" onsubmit="saveDebt(event)" class="space-y-3.5">
+        <input type="hidden" id="debtId" />
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Debt Name / Lender</label>
+          <input type="text" id="debtName" required placeholder="e.g., BDO Credit Card, Home Loan" class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Category</label>
+          <select id="debtCategory" required class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Original Balance (₱)</label>
+            <input type="number" step="0.01" min="0.01" id="debtOriginal" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Remaining Balance (₱)</label>
+            <input type="number" step="0.01" min="0" id="debtRemaining" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Due Date</label>
+            <input type="date" id="debtDueDate" required class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Min / Planned Payment (₱)</label>
+            <input type="number" step="0.01" min="0" id="debtMinPayment" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Notes (optional)</label>
+          <textarea id="debtNotes" rows="2" placeholder="Account notes, interest rate..." class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('debtModal')" class="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-sm font-semibold shadow-sm hover:opacity-95">Save Debt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================= -->
+  <!-- MODAL: RECORD DEBT PAYMENT    -->
+  <!-- ============================= -->
+  <div id="paymentModal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-sm p-6">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-brand-800">Record Debt Payment</h3>
+        <button onclick="closeModal('paymentModal')" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+      <p id="paymentDebtInfo" class="text-xs text-gray-600 bg-brand-50 p-3 rounded-xl border border-rose-100 mb-4"></p>
+      <form onsubmit="submitDebtPayment(event)" class="space-y-3.5">
+        <input type="hidden" id="payDebtId" />
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Payment Amount (₱)</label>
+          <input type="number" step="0.01" min="0.01" id="payAmount" required class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1">Payment Date</label>
+          <input type="date" id="payDate" required class="w-full px-3 py-2 rounded-xl border border-rose-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <label class="flex items-center gap-2 text-xs font-medium text-gray-700 cursor-pointer">
+          <input type="checkbox" id="payLogAsExpense" checked class="rounded border-rose-300 text-brand-600 focus:ring-brand-500" />
+          <span>Also log this payment as an Expense transaction</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('paymentModal')" class="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-sm font-semibold shadow-sm hover:opacity-95">Confirm Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================= -->
+  <!-- MODAL: CALENDAR DAY DETAILS   -->
+  <!-- ============================= -->
+  <div id="calendarDetailModal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="calendarDetailTitle" class="text-lg font-bold text-brand-800">Debts Due</h3>
+        <button onclick="closeModal('calendarDetailModal')" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+      <div id="calendarDetailList" class="space-y-3 max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- ============================= -->
+  <!-- MODAL: SYNC PREVIOUS MONTH    -->
+  <!-- ============================= -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-brand-800">Sync / Carry Forward</h3>
+        <button onclick="closeModal('syncModal')" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+      <p class="text-xs text-gray-600 mb-4 leading-relaxed">
+        Carry forward setup from <strong id="syncPrevMonthText">November 2026</strong> into <strong id="syncCurrMonthText">December 2026</strong> <em>without duplicating actual transactions</em>.
+      </p>
+      <div class="space-y-3 mb-5">
+        <label class="flex items-start gap-3 p-3 rounded-xl bg-brand-50 border border-rose-100 cursor-pointer">
+          <input type="checkbox" id="syncCarryDebts" checked class="mt-0.5 rounded border-rose-300 text-brand-600" />
+          <div>
+            <p class="text-sm font-semibold text-gray-800">Advance Unpaid Debt Due Dates</p>
+            <p class="text-xs text-gray-500">Moves due dates of unpaid debts from the previous month forward by 1 month into the current month (clamped to valid calendar days).</p>
+          </div>
+        </label>
+        <label class="flex items-start gap-3 p-3 rounded-xl bg-brand-50 border border-rose-100 cursor-pointer">
+          <input type="checkbox" id="syncVerifyCategories" checked class="mt-0.5 rounded border-rose-300 text-brand-600" />
+          <div>
+            <p class="text-sm font-semibold text-gray-800">Sync Personalized Categories</p>
+            <p class="text-xs text-gray-500">Ensures all custom Income, Expense, and Debt categories used last month are active for this month.</p>
+          </div>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('syncModal')" class="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+        <button onclick="executeMonthSync()" class="px-5 py-2 rounded-xl bg-gradient-to-r from-brand-700 to-brand-600 text-white text-sm font-semibold shadow-sm hover:opacity-95">Run Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================= -->
+  <!-- MODAL: BACKUP & RESTORE       -->
+  <!-- ============================= -->
+  <div id="backupModal" class="fixed inset-0 z-50 hidden bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-rose-100 w-full max-w-md p-6">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-brand-800">Data Backup & Restore</h3>
+        <button onclick="closeModal('backupModal')" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+      <p class="text-xs text-gray-500 mb-4">Your data is automatically saved locally in Chrome. Export a JSON backup regularly to keep it safe.</p>
+      <div class="space-y-3">
+        <button onclick="exportBackupJSON()" class="w-full py-2.5 px-4 rounded-xl bg-brand-50 text-brand-700 border border-rose-200 font-semibold text-sm hover:bg-brand-100 transition">Download Backup (JSON)</button>
+        <label class="block w-full py-2.5 px-4 rounded-xl bg-white text-gray-700 border border-gray-300 font-semibold text-sm text-center cursor-pointer hover:bg-gray-50 transition">
+          Import Backup (JSON)
+          <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+        </label>
+        <button onclick="resetDemoData()" class="w-full py-2.5 px-4 rounded-xl bg-red-50 text-red-700 border border-red-200 font-semibold text-sm hover:bg-red-100 transition">Reset to Demo Sample Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================= -->
+  <!-- APPLICATION LOGIC             -->
+  <!-- ============================= -->
+  <script>
+    const STORAGE_KEY = 'lovely_budget_debt_tracker_v1';
+
+    const DEFAULT_CATEGORIES = {
+      income: ['Salary', 'Freelance', 'Bonus', 'Side Hustle', 'Other'],
+      expense: ['Food & Dining', 'Bills & Utilities', 'Groceries', 'Transportation', 'Shopping', 'Health', 'Entertainment', 'Other'],
+      debt: ['Credit Card', 'Personal Loan', 'Car Loan', 'Home Loan', 'Buy Now Pay Later', 'Family/Friends', 'Other']
+    };
+
+    const MONTH_NAMES = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', '
